@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">Moris Orders</string>
+    <string name="auth_headline">Never lose an order in chats again</string>
+    <string name="auth_subtitle">Track Facebook, Instagram, TikTok &amp; WhatsApp orders, Juice payments, and courier routes across Mauritius.</string>
+    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="nav_orders">Orders</string>
+    <string name="nav_unpaid">Unpaid</string>
+    <string name="nav_delivery">Delivery</string>
+    <string name="nav_shop">Shop</string>
+    <string name="action_new_order">New Order</string>
+    <string name="action_save_order">Save Order</string>
+    <string name="action_update_order">Save Changes</string>
+    <string name="action_mark_paid">Mark Paid</string>
+    <string name="action_send_whatsapp">Send on WhatsApp</string>
+    <string name="action_share_courier">Share to Courier</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_sign_out">Sign out</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_call">Call</string>
+    <string name="empty_orders_title">No orders yet</string>
+    <string name="empty_orders_subtitle">Tap New Order to log your first WhatsApp, Facebook, Instagram, or TikTok sale.</string>
+    <string name="empty_unpaid_title">Everyone is settled</string>
+    <string name="empty_unpaid_subtitle">No customers currently owe money on active orders.</string>
+    <string name="empty_delivery_title">No parcels ready for courier</string>
+    <string name="empty_delivery_subtitle">Mark orders as Packed or switch to All Undelivered to build your route list by area.</string>
+    <string name="search_orders_hint">Search name, phone, area, or items</string>
+    <string name="error_load_failed">Could not load data right now. Please check your connection and try again.</string>
+</resources>

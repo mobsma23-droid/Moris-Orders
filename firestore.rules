@@ -1,0 +1,412 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Helper Functions
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 14 && code.matches('^[A-Z0-9]{2,6}-[A-Z0-9]{3,6}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isShopOwner(shopId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/shops/$(shopId)) &&
+        get(/databases/$(database)/documents/shops/$(shopId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isShopOwnerAfter(shopId) {
+      return isSignedIn() &&
+        existsAfter(/databases/$(database)/documents/shops/$(shopId)) &&
+        getAfter(/databases/$(database)/documents/shops/$(shopId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isCustomerOfShop(shopId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/shops/$(shopId)/customers/$(request.auth.uid));
+    }
+
+    // ---------------------------------------------------------
+    // Schema Validators
+    // ---------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.role in ['SELLER', 'CUSTOMER'] &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        data.followedShopIds is list && data.followedShopIds.size() <= 30 &&
+        (data.followedShopIds.size() == 0 || data.followedShopIds[0] is string) &&
+        (!('ownedShopId' in data) || (isValidId(data.ownedShopId) && isShopOwnerAfter(data.ownedShopId))) &&
+        (!('activeShopId' in data) || isValidId(data.activeShopId)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidShop(data) {
+      return data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+        data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 80 &&
+        isValidCode(data.referenceCode) &&
+        (!('sellerPhone' in data) || (data.sellerPhone is string && data.sellerPhone.size() <= 30)) &&
+        (!('juiceNumber' in data) || (data.juiceNumber is string && data.juiceNumber.size() <= 30)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidShopCode(data) {
+      return isValidId(data.shopId) &&
+        data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+        data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 80 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCustomer(data) {
+      return data.customerUid is string && data.customerUid.size() > 0 && data.customerUid.size() <= 128 &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        isValidCode(data.referenceCode) &&
+        data.joinedAt is timestamp && data.joinedAt <= request.time;
+    }
+
+    function isValidItem(data) {
+      return data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+        data.priceRs is int && data.priceRs >= 0 && data.priceRs <= 10000000 &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 60)) &&
+        data.inStock is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidOrder(data) {
+      return isValidId(data.shopId) &&
+        data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+        data.customerUid is string && data.customerUid.size() <= 128 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 4 && data.phone.size() <= 30 &&
+        data.address is string && data.address.size() >= 1 && data.address.size() <= 300 &&
+        data.area is string && data.area.size() >= 1 && data.area.size() <= 80 &&
+        data.items is string && data.items.size() >= 1 && data.items.size() <= 500 &&
+        data.amountRs is int && data.amountRs >= 0 && data.amountRs <= 10000000 &&
+        data.amountPaidRs is int && data.amountPaidRs >= 0 && data.amountPaidRs <= 10000000 &&
+        data.amountPaidRs <= data.amountRs &&
+        data.status in ['NEW', 'PAID', 'PACKED', 'DELIVERED', 'CANCELLED'] &&
+        data.paymentMethod in ['COD', 'JUICE', 'BANK_TRANSFER'] &&
+        data.source in ['WHATSAPP', 'FACEBOOK', 'INSTAGRAM', 'TIKTOK', 'CATALOGUE', 'OTHER'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSellerProfile(data) {
+      return data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+        data.shopName is string && data.shopName.size() <= 80 &&
+        data.sellerPhone is string && data.sellerPhone.size() <= 30 &&
+        data.juiceNumber is string && data.juiceNumber.size() <= 30 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNotificationImport(data) {
+      return isValidId(data.shopId) &&
+        data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+        data.sourcePackage in ['com.whatsapp', 'com.whatsapp.w4b'] &&
+        data.dedupHash is string && data.dedupHash.size() >= 10 && data.dedupHash.size() <= 80 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+        data.rawMessage is string && data.rawMessage.size() >= 1 && data.rawMessage.size() <= 1500 &&
+        (!('parsedPhone' in data) || (data.parsedPhone is string && data.parsedPhone.size() <= 30)) &&
+        (!('parsedArea' in data) || (data.parsedArea is string && data.parsedArea.size() <= 80)) &&
+        (!('parsedItems' in data) || (data.parsedItems is string && data.parsedItems.size() <= 500)) &&
+        data.parsedAmountRs is int && data.parsedAmountRs >= 0 && data.parsedAmountRs <= 10000000 &&
+        data.orderSignalScore is int && data.orderSignalScore >= 0 && data.orderSignalScore <= 100 &&
+        data.signalReasons is list && data.signalReasons.size() <= 10 &&
+        data.status in ['DRAFT_REVIEW', 'APPROVED', 'DISMISSED'] &&
+        data.source == 'whatsapp_notification' &&
+        data.receivedAtMillis is int && data.receivedAtMillis >= 0 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // ---------------------------------------------------------
+    // 1. Reference Code Lookup Collection
+    // Document ID = referenceCode (e.g., "MOR-4821")
+    // ---------------------------------------------------------
+    match /shopCodes/{referenceCode} {
+      allow get: if isSignedIn() && isValidCode(referenceCode);
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidCode(referenceCode)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().keys().hasAll(['shopId', 'ownerUid', 'shopName', 'createdAt'])
+        && incoming().keys().hasOnly(['shopId', 'ownerUid', 'shopName', 'createdAt'])
+        && isValidShopCode(incoming())
+        && !exists(/databases/$(database)/documents/shopCodes/$(referenceCode))
+        && isShopOwnerAfter(incoming().shopId)
+        && getAfter(/databases/$(database)/documents/shops/$(incoming().shopId)).data.referenceCode == referenceCode;
+
+      allow update: if isSignedIn()
+        && isValidCode(referenceCode)
+        && existing().ownerUid == request.auth.uid
+        && isValidShopCode(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().shopId == existing().shopId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['shopName']);
+
+      allow delete: if isSignedIn()
+        && isValidCode(referenceCode)
+        && existing().ownerUid == request.auth.uid;
+    }
+
+    // ---------------------------------------------------------
+    // 2. User Profiles (Tracks role, ownedShopId & followedShopIds)
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && incoming().keys().hasAll(['role', 'displayName', 'followedShopIds', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['role', 'displayName', 'ownedShopId', 'followedShopIds', 'activeShopId', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == existing().createdAt
+        && (!('ownedShopId' in existing()) || incoming().ownedShopId == existing().ownedShopId)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'role', 'displayName', 'ownedShopId', 'followedShopIds', 'activeShopId', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // ---------------------------------------------------------
+    // 3. Multi-Tenant Shops (Isolated Seller Databases)
+    // ---------------------------------------------------------
+    match /shops/{shopId} {
+      allow get: if isValidId(shopId) && (isShopOwner(shopId) || isCustomerOfShop(shopId));
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && isValidId(shopId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().keys().hasAll(['ownerUid', 'shopName', 'referenceCode', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerUid', 'shopName', 'referenceCode', 'sellerPhone', 'juiceNumber', 'createdAt', 'updatedAt'])
+        && isValidShop(incoming());
+
+      allow update: if isShopOwner(shopId)
+        && isValidId(shopId)
+        && isValidShop(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().referenceCode == existing().referenceCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'sellerPhone', 'juiceNumber', 'updatedAt']);
+
+      allow delete: if isShopOwner(shopId) && isValidId(shopId);
+
+      // --- 3a. Shop Customers (Membership Registry) ---
+      match /customers/{customerUid} {
+        allow get: if isValidId(shopId)
+          && isValidId(customerUid)
+          && (isShopOwner(shopId) || (isSignedIn() && request.auth.uid == customerUid));
+
+        allow list: if isValidId(shopId) && isShopOwner(shopId);
+
+        // Customer registers themselves by supplying matching referenceCode in /shopCodes
+        allow create: if isSignedIn()
+          && isValidId(shopId)
+          && isValidId(customerUid)
+          && request.auth.uid == customerUid
+          && incoming().customerUid == request.auth.uid
+          && incoming().keys().hasAll(['customerUid', 'displayName', 'referenceCode', 'joinedAt'])
+          && incoming().keys().hasOnly(['customerUid', 'displayName', 'referenceCode', 'joinedAt'])
+          && isValidCustomer(incoming())
+          && exists(/databases/$(database)/documents/shopCodes/$(incoming().referenceCode))
+          && get(/databases/$(database)/documents/shopCodes/$(incoming().referenceCode)).data.shopId == shopId;
+
+        allow update: if isShopOwner(shopId)
+          && isValidId(shopId)
+          && isValidId(customerUid)
+          && isValidCustomer(incoming())
+          && incoming().customerUid == existing().customerUid
+          && incoming().referenceCode == existing().referenceCode
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']);
+
+        allow delete: if isValidId(shopId)
+          && isValidId(customerUid)
+          && (isShopOwner(shopId) || (isSignedIn() && request.auth.uid == customerUid));
+      }
+
+      // --- 3b. Shop Items / Catalogue ---
+      match /items/{itemId} {
+        allow get: if isValidId(shopId)
+          && isValidId(itemId)
+          && (isShopOwner(shopId) || isCustomerOfShop(shopId));
+        allow list: if isValidId(shopId)
+          && (isShopOwner(shopId) || isCustomerOfShop(shopId));
+
+        allow create: if isShopOwner(shopId)
+          && isValidId(itemId)
+          && incoming().ownerUid == request.auth.uid
+          && incoming().keys().hasAll(['ownerUid', 'name', 'priceRs', 'inStock', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerUid', 'name', 'description', 'priceRs', 'category', 'inStock', 'createdAt', 'updatedAt'])
+          && isValidItem(incoming());
+
+        allow update: if isShopOwner(shopId)
+          && isValidId(itemId)
+          && isValidItem(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'description', 'priceRs', 'category', 'inStock', 'updatedAt'
+          ]);
+
+        allow delete: if isShopOwner(shopId) && isValidId(itemId);
+      }
+
+      // --- 3c. Shop Orders ---
+      match /orders/{orderId} {
+        allow get: if isValidId(shopId)
+          && isValidId(orderId)
+          && (isShopOwner(shopId) || (isCustomerOfShop(shopId) && existing().customerUid == request.auth.uid));
+
+        allow list: if isValidId(shopId)
+          && isSignedIn()
+          && (existing().ownerUid == request.auth.uid || (isCustomerOfShop(shopId) && existing().customerUid == request.auth.uid));
+
+        allow create: if isValidId(shopId)
+          && isValidId(orderId)
+          && isSignedIn()
+          && incoming().shopId == shopId
+          && incoming().keys().hasAll([
+            'shopId', 'ownerUid', 'customerUid', 'customerName', 'phone',
+            'address', 'area', 'items', 'amountRs', 'amountPaidRs',
+            'status', 'paymentMethod', 'source', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'shopId', 'ownerUid', 'customerUid', 'customerName', 'phone',
+            'address', 'area', 'items', 'amountRs', 'amountPaidRs',
+            'status', 'paymentMethod', 'source', 'notes', 'createdAt', 'updatedAt'
+          ])
+          && isValidOrder(incoming())
+          && (
+            (isShopOwner(shopId) && incoming().ownerUid == request.auth.uid) ||
+            (isCustomerOfShop(shopId)
+              && incoming().ownerUid == get(/databases/$(database)/documents/shops/$(shopId)).data.ownerUid
+              && incoming().customerUid == request.auth.uid
+              && incoming().status == 'NEW'
+              && incoming().amountPaidRs == 0
+              && incoming().source == 'CATALOGUE')
+          );
+
+        allow update: if isShopOwner(shopId)
+          && isValidId(orderId)
+          && isValidOrder(incoming())
+          && incoming().shopId == existing().shopId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().customerUid == existing().customerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'customerName', 'phone', 'address', 'area', 'items',
+            'amountRs', 'amountPaidRs', 'status', 'paymentMethod',
+            'source', 'notes', 'updatedAt'
+          ]);
+
+        allow delete: if isShopOwner(shopId) && isValidId(orderId);
+      }
+
+      // --- 3d. Shop Settings (Private to Seller Admin) ---
+      match /settings/{docId} {
+        allow get: if isValidId(shopId) && docId == 'profile' && isShopOwner(shopId);
+
+        allow create: if isValidId(shopId)
+          && docId == 'profile'
+          && isShopOwnerAfter(shopId)
+          && incoming().ownerUid == request.auth.uid
+          && incoming().keys().hasAll(['ownerUid', 'shopName', 'sellerPhone', 'juiceNumber', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerUid', 'shopName', 'sellerPhone', 'juiceNumber', 'createdAt', 'updatedAt'])
+          && isValidSellerProfile(incoming());
+
+        allow update: if isValidId(shopId)
+          && docId == 'profile'
+          && isShopOwner(shopId)
+          && isValidSellerProfile(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'shopName', 'sellerPhone', 'juiceNumber', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(shopId) && docId == 'profile' && isShopOwner(shopId);
+      }
+
+      // --- 3e. WhatsApp Notification Imports (Private to Seller Admin) ---
+      match /notificationImports/{importId} {
+        allow get: if isValidId(shopId) && isValidId(importId) && isShopOwner(shopId);
+        allow list: if isValidId(shopId) && isShopOwner(shopId);
+
+        allow create: if isValidId(shopId)
+          && isValidId(importId)
+          && isShopOwner(shopId)
+          && incoming().shopId == shopId
+          && incoming().ownerUid == request.auth.uid
+          && incoming().keys().hasAll([
+            'shopId', 'ownerUid', 'sourcePackage', 'dedupHash', 'senderName',
+            'rawMessage', 'parsedAmountRs', 'orderSignalScore', 'signalReasons',
+            'status', 'source', 'receivedAtMillis', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'shopId', 'ownerUid', 'sourcePackage', 'dedupHash', 'senderName',
+            'rawMessage', 'parsedPhone', 'parsedArea', 'parsedItems',
+            'parsedAmountRs', 'orderSignalScore', 'signalReasons',
+            'status', 'source', 'receivedAtMillis', 'createdAt', 'updatedAt'
+          ])
+          && isValidNotificationImport(incoming())
+          && incoming().status == 'DRAFT_REVIEW';
+
+        allow update: if isValidId(shopId)
+          && isValidId(importId)
+          && isShopOwner(shopId)
+          && isValidNotificationImport(incoming())
+          && incoming().shopId == existing().shopId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().dedupHash == existing().dedupHash
+          && incoming().sourcePackage == existing().sourcePackage
+          && incoming().source == existing().source
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'senderName', 'parsedPhone', 'parsedArea', 'parsedItems', 'parsedAmountRs', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(shopId) && isValidId(importId) && isShopOwner(shopId);
+      }
+    }
+  }
+}

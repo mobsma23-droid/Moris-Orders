@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's role, owned shop (if Seller), and followed shops (if Customer).",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["SELLER", "CUSTOMER"] },
+        "displayName": { "type": "string" },
+        "ownedShopId": { "type": "string" },
+        "followedShopIds": { "type": "array", "description": "Up to 30 shop IDs joined via reference code." },
+        "activeShopId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "displayName", "followedShopIds", "createdAt", "updatedAt"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Independent seller shop tenant with public contact & Juice info for joined customers.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "shopName": { "type": "string" },
+        "referenceCode": { "type": "string" },
+        "sellerPhone": { "type": "string" },
+        "juiceNumber": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "shopName", "referenceCode", "createdAt", "updatedAt"]
+    },
+    "ShopCode": {
+      "title": "ShopCode",
+      "description": "Lookup document mapping a unique human-readable reference code to a shopId.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "shopName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "ownerUid", "shopName", "createdAt"]
+    },
+    "ShopCustomer": {
+      "title": "ShopCustomer",
+      "description": "Customer membership registry document inside a shop created with a valid referenceCode.",
+      "type": "object",
+      "properties": {
+        "customerUid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "referenceCode": { "type": "string" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerUid", "displayName", "referenceCode", "joinedAt"]
+    },
+    "CatalogueItem": {
+      "title": "CatalogueItem",
+      "description": "Product item listed in a seller's catalogue for customers to browse and order.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "priceRs": { "type": "integer" },
+        "category": { "type": "string" },
+        "inStock": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "name", "priceRs", "inStock", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Order placed inside a specific shop by the seller or a joined customer.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "customerUid": { "type": "string" },
+        "customerName": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" },
+        "area": { "type": "string" },
+        "items": { "type": "string" },
+        "amountRs": { "type": "integer" },
+        "amountPaidRs": { "type": "integer" },
+        "status": { "type": "string", "enum": ["NEW", "PAID", "PACKED", "DELIVERED", "CANCELLED"] },
+        "paymentMethod": { "type": "string", "enum": ["COD", "JUICE", "BANK_TRANSFER"] },
+        "source": { "type": "string", "enum": ["WHATSAPP", "FACEBOOK", "INSTAGRAM", "TIKTOK", "CATALOGUE", "OTHER"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "shopId", "ownerUid", "customerUid", "customerName", "phone", "address",
+        "area", "items", "amountRs", "amountPaidRs", "status", "paymentMethod",
+        "source", "createdAt", "updatedAt"
+      ]
+    },
+    "SellerProfile": {
+      "title": "SellerProfile",
+      "description": "Private seller admin settings stored at docId 'profile'.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "shopName": { "type": "string" },
+        "sellerPhone": { "type": "string" },
+        "juiceNumber": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "shopName", "sellerPhone", "juiceNumber", "createdAt", "updatedAt"]
+    },
+    "NotificationImport": {
+      "title": "NotificationImport",
+      "description": "Order draft captured from WhatsApp or WhatsApp Business notifications for seller review.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "sourcePackage": { "type": "string", "enum": ["com.whatsapp", "com.whatsapp.w4b"] },
+        "dedupHash": { "type": "string" },
+        "senderName": { "type": "string" },
+        "rawMessage": { "type": "string" },
+        "parsedPhone": { "type": "string" },
+        "parsedArea": { "type": "string" },
+        "parsedItems": { "type": "string" },
+        "parsedAmountRs": { "type": "integer" },
+        "orderSignalScore": { "type": "integer" },
+        "signalReasons": { "type": "array" },
+        "status": { "type": "string", "enum": ["DRAFT_REVIEW", "APPROVED", "DISMISSED"] },
+        "source": { "type": "string", "enum": ["whatsapp_notification"] },
+        "receivedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "shopId", "ownerUid", "sourcePackage", "dedupHash", "senderName",
+        "rawMessage", "parsedAmountRs", "orderSignalScore", "signalReasons",
+        "status", "source", "receivedAtMillis", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile storing role, ownedShopId, and followedShopIds."
+    },
+    "/shopCodes/{referenceCode}": {
+      "schema": { "$ref": "#/entities/ShopCode" },
+      "description": "Direct-get lookup table mapping human-readable shop reference code to shopId."
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Independent shop tenant registry document."
+    },
+    "/shops/{shopId}/customers/{customerUid}": {
+      "schema": { "$ref": "#/entities/ShopCustomer" },
+      "description": "Membership registry of customers who joined using a valid referenceCode."
+    },
+    "/shops/{shopId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogueItem" },
+      "description": "Product catalogue owned by the shop admin; read-only for joined customers."
+    },
+    "/shops/{shopId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Orders scoped to a shop; admin has full access, customers can create their own and read only their own."
+    },
+    "/shops/{shopId}/settings/{docId}": {
+      "schema": { "$ref": "#/entities/SellerProfile" },
+      "description": "Private seller admin settings stored at docId 'profile'."
+    },
+    "/shops/{shopId}/notificationImports/{importId}": {
+      "schema": { "$ref": "#/entities/NotificationImport" },
+      "description": "WhatsApp notification order drafts strictly isolated to shop ownerUid."
+    }
+  }
+}

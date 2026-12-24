@@ -1,0 +1,6 @@
+{
+  "name": "Moris Orders",
+  "description": "Order manager for social sellers in Mauritius to track orders, payments, area delivery lists, and WhatsApp updates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
